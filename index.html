@@ -213,6 +213,10 @@ video{width:100%;border-radius:12px;background:#000;max-height:50vh}
 .od .k{display:block;font-size:.82rem;color:var(--muted);font-weight:400}
 .od input[type=number]{font:inherit;font-size:1.05rem;padding:8px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);width:100%;min-width:0}
 .od.off{opacity:.5}
+.od .sub{color:var(--ink);font-weight:700}
+.odtot{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap;background:var(--accent-soft);border-radius:12px;padding:12px 16px}
+.odtot b{font-family:var(--f-display);font-size:1.6rem}
+.odtot .small{flex-basis:100%;margin:0}
 .odg{font-weight:700;font-size:.85rem;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:8px 2px 0}
 .qty .q{border:2px dashed var(--line);border-radius:10px;padding:6px 8px;min-width:3.2em;background:var(--panel)}
 .disc{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:1rem;color:var(--muted)}
@@ -403,7 +407,9 @@ video{width:100%;border-radius:12px;background:#000;max-height:50vh}
     <h3 id="odT">Lista de pedido</h3>
     <p class="small" style="margin:0">Están los productos que se acaban o ya no hay. Quite la palomita a lo que no quiera pedir y, si quiere, escriba cuánto pedir.</p>
     <div class="btns"><button class="chip" id="odAll">Marcar todos</button><button class="chip" id="odNone">Quitar todos</button><span class="small num" id="odCount" style="align-self:center"></span></div>
-    <div class="results" id="odList" style="max-height:44vh"></div>
+    <div class="results" id="odList" style="max-height:40vh"></div>
+    <div class="odtot num" id="odTotal"></div>
+    <label class="check"><input type="checkbox" id="odCost" checked> Incluir costos al enviar, copiar o imprimir</label>
     <div class="btns"><button class="btn2" id="odSend">Enviar por WhatsApp</button><button class="btn2" id="odPrint">Imprimir</button><button class="btn2" id="odCopy">Copiar texto</button></div>
     <button class="ghost" id="odClose">Cerrar</button>
   </div>
@@ -890,21 +896,30 @@ $('#firstFile').onchange=async e=>{const f=e.target.files[0];e.target.value='';i
 /* ---------- Lista de pedido ---------- */
 let order=[];
 function buildOrder(){order=products.filter(p=>p.a&&p.s<=p.m).sort((a,b)=>(a.marca||'zzz').localeCompare(b.marca||'zzz')||a.n.localeCompare(b.n)).map(p=>({p,on:true,q:''}))}
-function odCount(){const n=order.filter(o=>o.on).length;$('#odCount').textContent=n+' de '+order.length+' marcados'}
+function odCount(){const n=order.filter(o=>o.on).length;$('#odCount').textContent=n+' de '+order.length+' marcados';odTotal()}
+const odSub=o=>+o.q>0&&o.p.c?r2(+o.q*o.p.c):0;
+function odTotal(){const sel=order.filter(o=>o.on),tot=r2(sel.reduce((a,o)=>a+odSub(o),0)),noQ=sel.filter(o=>!(+o.q>0)).length,noC=sel.filter(o=>+o.q>0&&!o.p.c).length;
+  const notes=[];if(noQ)notes.push(noQ+(noQ===1?' marcado sin cantidad':' marcados sin cantidad'));if(noC)notes.push(noC+(noC===1?' sin costo registrado':' sin costo registrado'));
+  $('#odTotal').innerHTML=`<span>Total aproximado</span><b>${money(tot)}</b><p class="small">Suma cantidad × costo de los productos marcados.${notes.length?' No cuentan: '+notes.join(' y ')+'.':''}</p>`}
+function odLine(o){return (o.p.c?'Costo '+money(o.p.c)+(o.p.u?'/'+o.p.u:'')+(+o.q>0?' · <span class="sub">'+money(odSub(o))+'</span>':''):'Sin costo')}
 function drawOrder(){let g=null;odCount();
   $('#odList').innerHTML=order.length?order.map((o,i)=>{const mk=o.p.marca||'Sin marca',h=mk!==g?`<div class="odg">${esc(mk)}</div>`:'';g=mk;
-    return h+`<label class="od${o.on?'':' off'}"><input type="checkbox" data-i="${i}" ${o.on?'checked':''}><span><span class="n">${esc(o.p.n)}</span><span class="k">${o.p.s<=0?'Ya no hay':'Quedan '+qtyLabel(o.p.s,o.p.u)}${o.p.pres?' · '+esc(o.p.pres):''}</span></span><input type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad a pedir de ${esc(o.p.n)}" data-q="${i}" value="${o.q}"></label>`}).join(''):'<p class="empty">No hay productos por reabastecer. Aquí aparecen los que llegan a la cantidad de "Avisar cuando queden".</p>'}
+    return h+`<label class="od${o.on?'':' off'}"><input type="checkbox" data-i="${i}" ${o.on?'checked':''}><span><span class="n">${esc(o.p.n)}</span><span class="k">${o.p.s<=0?'Ya no hay':'Quedan '+qtyLabel(o.p.s,o.p.u)}${o.p.pres?' · '+esc(o.p.pres):''}</span><span class="k" data-c="${i}">${odLine(o)}</span></span><input type="number" inputmode="decimal" min="0" step="any" placeholder="Cant." aria-label="Cantidad a pedir de ${esc(o.p.n)}" data-q="${i}" value="${o.q}"></label>`}).join(''):'<p class="empty">No hay productos por reabastecer. Aquí aparecen los que llegan a la cantidad de "Avisar cuando queden".</p>'}
 function orderText(){const sel=order.filter(o=>o.on);let g=null;const L=['*Pedido '+cfg.name+'*',fdate(new Date()),''];
   sel.forEach(o=>{const mk=o.p.marca||'Sin marca';if(mk!==g){if(g!==null)L.push('');L.push('*'+mk+'*');g=mk}
-    L.push('• '+o.p.n+(o.p.pres&&!/^1\s*pz$/i.test(o.p.pres)&&!o.p.n.toLowerCase().includes(o.p.pres.toLowerCase())?' ('+o.p.pres+')':'')+(+o.q>0?' — '+qtyLabel(+o.q,o.p.u):''))});
+    const wc=$('#odCost').checked&&o.p.c;
+    L.push('• '+o.p.n+(o.p.pres&&!/^1\s*pz$/i.test(o.p.pres)&&!o.p.n.toLowerCase().includes(o.p.pres.toLowerCase())?' ('+o.p.pres+')':'')+(+o.q>0?' — '+qtyLabel(+o.q,o.p.u)+(wc?' × '+money(o.p.c)+' = '+money(odSub(o)):''):(wc?' — costo '+money(o.p.c):'')))});
+  if($('#odCost').checked){const tot=r2(sel.reduce((a,o)=>a+odSub(o),0));L.push('','*Total aproximado: '+money(tot)+'*')}
   return L.join('\n')}
 function orderTicket(){const sel=order.filter(o=>o.on),L=[center(cfg.name),center('PEDIDO'),fdate(new Date()),'-'.repeat(W)];let g=null;
-  sel.forEach(o=>{const mk=o.p.marca||'Sin marca';if(mk!==g){L.push(mk.toUpperCase());g=mk}const q=+o.q>0?qtyLabel(+o.q,o.p.u):'____';const w=wrap(o.p.n,W-q.length-3);L.push(lr('  '+w[0],q));w.slice(1).forEach(x=>L.push('    '+x))});
+  sel.forEach(o=>{const mk=o.p.marca||'Sin marca';if(mk!==g){L.push(mk.toUpperCase());g=mk}const q=+o.q>0?qtyLabel(+o.q,o.p.u):'____';const w=wrap(o.p.n,W-q.length-3);L.push(lr('  '+w[0],q));w.slice(1).forEach(x=>L.push('    '+x));
+    if($('#odCost').checked&&o.p.c)L.push(+o.q>0?lr('    '+qtyLabel(+o.q,o.p.u)+' x '+money(o.p.c),money(odSub(o))):'    costo '+money(o.p.c))});
+  if($('#odCost').checked){L.push('-'.repeat(W),lr('TOTAL APROX.',money(r2(sel.reduce((a,o)=>a+odSub(o),0)))))}
   return L.join('\n')}
 $('#orderBtn').onclick=()=>{buildOrder();drawOrder();open('#odSheet')};
 $('#odList').onchange=e=>{const t=e.target;if(t.dataset.i!=null){order[+t.dataset.i].on=t.checked;t.closest('.od').classList.toggle('off',!t.checked);odCount()}};
 $('#odAll').onclick=()=>{order.forEach(o=>o.on=true);drawOrder()};$('#odNone').onclick=()=>{order.forEach(o=>o.on=false);drawOrder()};
-$('#odList').oninput=e=>{const t=e.target;if(t.dataset.q!=null)order[+t.dataset.q].q=t.value};
+$('#odList').oninput=e=>{const t=e.target;if(t.dataset.q!=null){const i=+t.dataset.q;order[i].q=t.value;const c=$('#odList').querySelector(`[data-c="${i}"]`);if(c)c.innerHTML=odLine(order[i]);odTotal()}};
 function orderReady(){if(!order.some(o=>o.on)){toast('No hay productos marcados para pedir.');return false}return true}
 $('#odSend').onclick=async()=>{if(!orderReady())return;const t=orderText();if(PREVIEW)return toast('El envío funciona en la app instalada.');
   if(navigator.share){try{await navigator.share({text:t});return}catch(e){if(e&&e.name==='AbortError')return}}location.href='https://wa.me/?text='+encodeURIComponent(t)};
